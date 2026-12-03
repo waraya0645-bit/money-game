@@ -20,6 +20,9 @@ public class GameManager : MonoBehaviour
     private int preQuestionIndex = 0;
     private const int PreQuestionCount = 3;
 
+    [Header("追加問題を出題するか")]
+    [SerializeField] private bool showPreQuestions = true;
+
     [Header("開始前の追加3問")]
     [SerializeField] private string[] preQuestionTextsA = { "追加問題1 A", "追加問題2 A", "追加問題3 A" };
     [SerializeField] private string[] preQuestionTextsB = { "追加問題1 B", "追加問題2 B", "追加問題3 B" };
@@ -549,8 +552,8 @@ public class GameManager : MonoBehaviour
         if (isPreQuestionPhase)
         {
             if (questionTextObject != null) questionTextObject.SetActive(false);
-            leftButtonText.text = preQuestionTextsA[preQuestionIndex];
-            rightButtonText.text = preQuestionTextsB[preQuestionIndex];
+            leftButtonText.text = GetPreQuestionText(true, preQuestionIndex);
+            rightButtonText.text = GetPreQuestionText(false, preQuestionIndex);
             return;
         }
 
@@ -565,6 +568,18 @@ public class GameManager : MonoBehaviour
         int questionIndex = round - 1;
         leftButtonText.text = GetChoiceDisplayText(questionIndex, scoreCalculationMethodsA[questionIndex], probabilitiesA, outcomeMoneyA, customQuestionTextsA);
         rightButtonText.text = GetChoiceDisplayText(questionIndex, scoreCalculationMethodsB[questionIndex], probabilitiesB, outcomeMoneyB, customQuestionTextsB);
+    }
+
+    private string GetPreQuestionText(bool chooseA, int index)
+    {
+        string[] configuredTexts = chooseA ? preQuestionTextsA : preQuestionTextsB;
+        string fallbackText = "追加問題" + (index + 1) + (chooseA ? " A" : " B");
+
+        if (configuredTexts == null || index < 0 || index >= configuredTexts.Length)
+            return fallbackText;
+
+        string text = configuredTexts[index];
+        return string.IsNullOrWhiteSpace(text) ? fallbackText : text;
     }
 
     private void UpdateBackgroundForCurrentScore()
@@ -2032,7 +2047,7 @@ public class GameManager : MonoBehaviour
         rightButton.SetActive(true);
         SetChoiceButtonsInteractable(true);
 
-        isPreQuestionPhase = true;
+        isPreQuestionPhase = showPreQuestions;
         preQuestionIndex = 0;
         round = 1;
         StartCurrentQuestion();
