@@ -16,6 +16,24 @@ public class GameManager : MonoBehaviour
     private string selected;
     private int score = -1000000;
     private int round = 1;
+    private bool isPreQuestionPhase = true;
+    private int preQuestionIndex = 0;
+    private const int PreQuestionCount = 3;
+
+    [Header("開始前の追加3問")]
+    [SerializeField] private string[] preQuestionTextsA = { "追加問題1 A", "追加問題2 A", "追加問題3 A" };
+    [SerializeField] private string[] preQuestionTextsB = { "追加問題1 B", "追加問題2 B", "追加問題3 B" };
+    [SerializeField] private int[] preQuestionMethodsA = { 0, 0, 0 };
+    [SerializeField] private int[] preQuestionMethodsB = { 0, 0, 0 };
+    [SerializeField] private int[,] preQuestionProbabilitiesA = { { 50, 50, 0 }, { 50, 50, 0 }, { 50, 50, 0 } };
+    [SerializeField] private int[,] preQuestionProbabilitiesB = { { 50, 50, 0 }, { 50, 50, 0 }, { 50, 50, 0 } };
+    [SerializeField] private int[,] preQuestionRewardsA = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
+    [SerializeField] private int[,] preQuestionRewardsB = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
+
+    [Header("所持金に応じた背景")]
+    [SerializeField] private Image backgroundImage;
+    [SerializeField] private Sprite nonNegativeMoneyBackground;
+    [SerializeField] private Sprite negativeMoneyBackground;
     private bool isShowingAnswerResult = false;
 
     // デバッグモード
@@ -528,34 +546,39 @@ public class GameManager : MonoBehaviour
 
     private void UpdateQuestionText()
     {
+        if (isPreQuestionPhase)
+        {
+            if (questionTextObject != null) questionTextObject.SetActive(false);
+            leftButtonText.text = preQuestionTextsA[preQuestionIndex];
+            rightButtonText.text = preQuestionTextsB[preQuestionIndex];
+            return;
+        }
+
+        if (questionTextObject != null) questionTextObject.SetActive(true);
         if (questionTextDisplayMode == 0)
         {
-            // 1問目はあと10日、2問目はあと9日……10問目はあと1日
             int remainingDays = 11 - round;
             questionText.text = "あと" + remainingDays + "日";
         }
-        else
-        {
-            questionText.text = round + "問目";
-        }
+        else questionText.text = round + "問目";
 
         int questionIndex = round - 1;
+        leftButtonText.text = GetChoiceDisplayText(questionIndex, scoreCalculationMethodsA[questionIndex], probabilitiesA, outcomeMoneyA, customQuestionTextsA);
+        rightButtonText.text = GetChoiceDisplayText(questionIndex, scoreCalculationMethodsB[questionIndex], probabilitiesB, outcomeMoneyB, customQuestionTextsB);
+    }
 
-        leftButtonText.text = GetChoiceDisplayText(
-            questionIndex,
-            scoreCalculationMethodsA[questionIndex],
-            probabilitiesA,
-            outcomeMoneyA,
-            customQuestionTextsA
-        );
+    private void UpdateBackgroundForCurrentScore()
+    {
+        if (backgroundImage == null) return;
+        Sprite target = score >= 0 ? nonNegativeMoneyBackground : negativeMoneyBackground;
+        if (target != null) backgroundImage.sprite = target;
+    }
 
-        rightButtonText.text = GetChoiceDisplayText(
-            questionIndex,
-            scoreCalculationMethodsB[questionIndex],
-            probabilitiesB,
-            outcomeMoneyB,
-            customQuestionTextsB
-        );
+    private void StartCurrentQuestion()
+    {
+        UpdateBackgroundForCurrentScore();
+        UpdateQuestionText();
+        StartQuestionTimer();
     }
 
     // =========================================================
@@ -1324,10 +1347,13 @@ public class GameManager : MonoBehaviour
         if (currentState != GameState.Question)
             yield break;
 
-        moneyAtChoice[round - 1] = score;
-        moneyAfterChoice[round - 1] = score;
-        selectedChoices[round - 1] = "未選択";
-        selectedValues[round - 1] = -1;
+        if (!isPreQuestionPhase)
+        {
+            moneyAtChoice[round - 1] = score;
+            moneyAfterChoice[round - 1] = score;
+            selectedChoices[round - 1] = "未選択";
+            selectedValues[round - 1] = -1;
+        }
 
         BeginMoneyAnimation(score, 0, score, true);
     }
@@ -1336,107 +1362,53 @@ public class GameManager : MonoBehaviour
     // A・Bの選択
     // =========================================================
 
-    public void SelectA()
+    public void SelectA() { SelectChoice(true); }
+    public void SelectB() { SelectChoice(false); }
+
+    private void SelectChoice(bool chooseA)
     {
-        if (currentState != GameState.Question)
-            return;
-
+        if (currentState != GameState.Question) return;
         StopQuestionTimer();
+        selected = chooseA ? "A" : "B";
+        int index = isPreQuestionPhase ? preQuestionIndex : round - 1;
 
-        selected = "A";
+        int[,] chances = isPreQuestionPhase
+            ? (chooseA ? preQuestionProbabilitiesA : preQuestionProbabilitiesB)
+            : (chooseA ? probabilitiesA : probabilitiesB);
+        int[,] rewards = isPreQuestionPhase
+            ? (chooseA ? preQuestionRewardsA : preQuestionRewardsB)
+            : (chooseA ? outcomeMoneyA : outcomeMoneyB);
 
-        int beforeMoney = score;
-
-        moneyAtChoice[round - 1] = beforeMoney;
-        selectedChoices[round - 1] = "A";
-        selectedValues[round - 1] = valuesA[round - 1];
-
-        int outcome = RollThreeProbabilities(
-            probabilitiesA[round - 1, 0],
-            probabilitiesA[round - 1, 1],
-            probabilitiesA[round - 1, 2]
-        );
-
-        if (outcome == 0)
+        ScoreCalculationMethod method;
+        if (isPreQuestionPhase)
         {
-            StartQuestionTimer();
-            return;
+            int raw = (chooseA ? preQuestionMethodsA : preQuestionMethodsB)[index];
+            method = (ScoreCalculationMethod)Mathf.Clamp(raw, 0, 2);
+        }
+        else
+        {
+            method = chooseA ? scoreCalculationMethodsA[index] : scoreCalculationMethodsB[index];
+            moneyAtChoice[index] = score;
+            selectedChoices[index] = chooseA ? "A" : "B";
+            selectedValues[index] = chooseA ? valuesA[index] : valuesB[index];
         }
 
-        int reward = outcomeMoneyA[round - 1, outcome - 1];
-
-        int afterScore = CalculateScore(
-            score,
-            reward,
-            scoreCalculationMethodsA[round - 1]
-        );
-
-        int judgmentValue;
-        if (scoreCalculationMethodsA[round - 1] == ScoreCalculationMethod.AddRewardEveryAnswer)
-            judgmentValue = recurringBonusPerAnswer;
-        else if (scoreCalculationMethodsA[round - 1] == ScoreCalculationMethod.AddCurrentScore)
-            judgmentValue = beforeMoney * reward / 100;
-        else
-            judgmentValue = reward;
-
-        SetSelectedChoiceColor(true, judgmentValue);
-
-        int gained = afterScore - score;
-        score = afterScore;
-        moneyAfterChoice[round - 1] = score;
-
-        BeginMoneyAnimation(beforeMoney, gained, score);
-        Debug.Log(score);
-    }
-
-    public void SelectB()
-    {
-        if (currentState != GameState.Question)
-            return;
-
-        StopQuestionTimer();
-
-        selected = "B";
-
         int beforeMoney = score;
+        int outcome = RollThreeProbabilities(chances[index, 0], chances[index, 1], chances[index, 2]);
+        if (outcome == 0) { StartQuestionTimer(); return; }
 
-        moneyAtChoice[round - 1] = beforeMoney;
-        selectedChoices[round - 1] = "B";
-        selectedValues[round - 1] = valuesB[round - 1];
+        int reward = rewards[index, outcome - 1];
+        int afterScore = CalculateScore(score, reward, method);
+        int judgmentValue = method == ScoreCalculationMethod.AddRewardEveryAnswer
+            ? recurringBonusPerAnswer
+            : method == ScoreCalculationMethod.AddCurrentScore
+                ? beforeMoney * reward / 100
+                : reward;
 
-        int outcome = RollThreeProbabilities(
-            probabilitiesB[round - 1, 0],
-            probabilitiesB[round - 1, 1],
-            probabilitiesB[round - 1, 2]
-        );
-
-        if (outcome == 0)
-        {
-            StartQuestionTimer();
-            return;
-        }
-
-        int reward = outcomeMoneyB[round - 1, outcome - 1];
-
-        int afterScore = CalculateScore(
-            score,
-            reward,
-            scoreCalculationMethodsB[round - 1]
-        );
-
-        int judgmentValue;
-        if (scoreCalculationMethodsB[round - 1] == ScoreCalculationMethod.AddRewardEveryAnswer)
-            judgmentValue = recurringBonusPerAnswer;
-        else if (scoreCalculationMethodsB[round - 1] == ScoreCalculationMethod.AddCurrentScore)
-            judgmentValue = beforeMoney * reward / 100;
-        else
-            judgmentValue = reward;
-
-        SetSelectedChoiceColor(false, judgmentValue);
-
+        SetSelectedChoiceColor(chooseA, judgmentValue);
         int gained = afterScore - score;
         score = afterScore;
-        moneyAfterChoice[round - 1] = score;
+        if (!isPreQuestionPhase) moneyAfterChoice[index] = score;
 
         BeginMoneyAnimation(beforeMoney, gained, score);
         Debug.Log(score);
@@ -1618,7 +1590,7 @@ public class GameManager : MonoBehaviour
         answerResultPanel.SetActive(true);
         answerResultText.gameObject.SetActive(true);
 
-        if (round == 10)
+        if (!isPreQuestionPhase && round == 10)
             SaveDetails();
 
         yield return WaitForClickRelease();
@@ -1629,20 +1601,33 @@ public class GameManager : MonoBehaviour
 
         answerResultPanel.SetActive(false);
 
-        if (round < 10)
+        if (isPreQuestionPhase)
         {
-            round++;
+            preQuestionIndex++;
+            if (preQuestionIndex >= PreQuestionCount)
+            {
+                isPreQuestionPhase = false;
+                preQuestionIndex = 0;
+                round = 1;
+            }
             ResetChoiceButtonColors();
-            UpdateQuestionText();
-
             leftButton.SetActive(true);
             rightButton.SetActive(true);
             SetChoiceButtonsInteractable(true);
-
             currentState = GameState.Question;
             isShowingAnswerResult = false;
-
-            StartQuestionTimer();
+            StartCurrentQuestion();
+        }
+        else if (round < 10)
+        {
+            round++;
+            ResetChoiceButtonColors();
+            leftButton.SetActive(true);
+            rightButton.SetActive(true);
+            SetChoiceButtonsInteractable(true);
+            currentState = GameState.Question;
+            isShowingAnswerResult = false;
+            StartCurrentQuestion();
         }
         else
         {
@@ -1891,6 +1876,8 @@ public class GameManager : MonoBehaviour
         score = -1000000;
         displayedScore = score;
         round = 1;
+        isPreQuestionPhase = true;
+        preQuestionIndex = 0;
         selected = null;
         isShowingAnswerResult = false;
         recurringBonusPerAnswer = 0;
@@ -2041,12 +2028,14 @@ public class GameManager : MonoBehaviour
             dimOverlay.SetActive(false);
 
         moneyPanel.SetActive(true);
-        questionTextObject.SetActive(true);
         leftButton.SetActive(true);
         rightButton.SetActive(true);
         SetChoiceButtonsInteractable(true);
 
-        StartQuestionTimer();
+        isPreQuestionPhase = true;
+        preQuestionIndex = 0;
+        round = 1;
+        StartCurrentQuestion();
     }
 
     private void HideGameUI()
