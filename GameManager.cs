@@ -24,6 +24,16 @@ public class GameManager : MonoBehaviour
     [SerializeField] private bool showPreQuestions = true;
 
     [Header("開始前の追加3問")]
+    // Inspectorが空欄の場合に使う、コード内の初期問題文
+    private static readonly string[] defaultPreQuestionTextsA =
+    {
+        "追加問題1 A", "追加問題2 A", "追加問題3 A"
+    };
+    private static readonly string[] defaultPreQuestionTextsB =
+    {
+        "追加問題1 B", "追加問題2 B", "追加問題3 B"
+    };
+
     [SerializeField] private string[] preQuestionTextsA = { "追加問題1 A", "追加問題2 A", "追加問題3 A" };
     [SerializeField] private string[] preQuestionTextsB = { "追加問題1 B", "追加問題2 B", "追加問題3 B" };
     [SerializeField] private int[] preQuestionMethodsA = { 0, 0, 0 };
@@ -573,13 +583,24 @@ public class GameManager : MonoBehaviour
     private string GetPreQuestionText(bool chooseA, int index)
     {
         string[] configuredTexts = chooseA ? preQuestionTextsA : preQuestionTextsB;
-        string fallbackText = "追加問題" + (index + 1) + (chooseA ? " A" : " B");
+        string[] defaultTexts = chooseA ? defaultPreQuestionTextsA : defaultPreQuestionTextsB;
 
-        if (configuredTexts == null || index < 0 || index >= configuredTexts.Length)
-            return fallbackText;
+        if (index < 0)
+            return "";
 
-        string text = configuredTexts[index];
-        return string.IsNullOrWhiteSpace(text) ? fallbackText : text;
+        // Inspectorに入力があればInspectorの値を優先する
+        if (configuredTexts != null &&
+            index < configuredTexts.Length &&
+            !string.IsNullOrWhiteSpace(configuredTexts[index]))
+        {
+            return configuredTexts[index];
+        }
+
+        // Inspectorが空欄、または配列に該当要素がない場合はコード内の初期値を使う
+        if (index < defaultTexts.Length)
+            return defaultTexts[index];
+
+        return "追加問題" + (index + 1) + (chooseA ? " A" : " B");
     }
 
     private void UpdateBackgroundForCurrentScore()
