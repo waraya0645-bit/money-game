@@ -560,6 +560,10 @@ public class GameManager : MonoBehaviour
 
     private void UpdateQuestionText()
     {
+        // クエスチョンパネルを隠している間も、テキスト自体は有効にしておく
+        if (questionTextObject != null)
+            questionTextObject.SetActive(true);
+
         if (isPreQuestionPhase)
         {
             if (questionPanel != null) questionPanel.SetActive(false);
