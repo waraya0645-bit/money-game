@@ -232,6 +232,7 @@ public class GameManager : MonoBehaviour
     public GameObject titlePanel;
     public GameObject gameplayPanel;
     public GameObject moneyPanel;
+    public GameObject questionPanel;
     public GameObject questionTextObject;
     public GameObject leftButton;
     public GameObject rightButton;
@@ -561,13 +562,13 @@ public class GameManager : MonoBehaviour
     {
         if (isPreQuestionPhase)
         {
-            if (questionTextObject != null) questionTextObject.SetActive(false);
+            if (questionPanel != null) questionPanel.SetActive(false);
             leftButtonText.text = GetPreQuestionText(true, preQuestionIndex);
             rightButtonText.text = GetPreQuestionText(false, preQuestionIndex);
             return;
         }
 
-        if (questionTextObject != null) questionTextObject.SetActive(true);
+        if (questionPanel != null) questionPanel.SetActive(true);
         if (questionTextDisplayMode == 0)
         {
             int remainingDays = 11 - round;
@@ -2022,8 +2023,8 @@ public class GameManager : MonoBehaviour
         if (moneyPanel != null)
             moneyPanel.SetActive(true);
 
-        if (questionTextObject != null)
-            questionTextObject.SetActive(true);
+        if (questionPanel != null)
+            questionPanel.SetActive(true);
 
         if (leftButton != null)
             leftButton.SetActive(true);
